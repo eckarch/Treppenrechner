@@ -340,7 +340,7 @@
     <table id="varianten-table">
       <thead>
         <tr>
-          <th>n</th><th>Steigung a</th><th>Auftritt s</th><th>2a+s</th><th>Steigungswinkel</th><th>Norm</th>
+          <th>n gesamt</th><th>n je Lauf</th><th>Steigung a</th><th>Auftritt s</th><th>2a+s</th><th>Steigungswinkel</th><th>Norm</th>
         </tr>
       </thead>
       <tbody id="varianten-body"></tbody>
@@ -391,13 +391,20 @@ function berechne() {
   const lichteH = ghRoh - aufbU;           // verfügbare Gesamthöhe
   const steigH  = ghRoh - aufbO;           // Höhe, die die Treppe überwinden muss (OK FBU → OK FBO)
 
-  // Varianten berechnen: alle n von 3..maxN
+  // Anzahl Läufe
+  const laufAnz = tart === 'gerade' ? 1 : tart === '2laeufe' ? 2 : 3;
+  // maxN gilt PRO LAUF → maximale Gesamtstufenzahl = maxN × laufAnz
+  const maxNGesamt = maxN * laufAnz;
+
+  // Varianten berechnen: Gesamtstufenzahl n von 3..maxNGesamt
+  // Nur Werte zulassen, bei denen n gleichmäßig auf alle Läufe aufteilbar ist
   const varianten = [];
-  for (let n = 3; n <= maxN; n++) {
+  for (let n = laufAnz; n <= maxNGesamt; n++) {
+    if (n % laufAnz !== 0) continue; // muss gleichmäßig auf Läufe aufgehen
+    const nProLauf = n / laufAnz;
     const a = steigH / n;
     if (a < 100 || a > 220) continue;
     const s = 630 - 2 * a;  // optimal bei 2a+s=63cm
-    const schrittmass = 2 * a + Math.max(s, minS);
     const a_round = Math.round(a);
     const rest = steigH - a_round * n;
     // Normprüfung
@@ -405,7 +412,7 @@ function berechne() {
     const sOk = s >= norm.sMin && s <= norm.sMax && s >= minS;
     const smOk = (2*a+s) >= 590 && (2*a+s) <= 650;
     const normOk = aOk && sOk && smOk;
-    varianten.push({ n, a, a_round, s, rest, aOk, sOk, smOk, normOk, steigH, lichteH, tart });
+    varianten.push({ n, nProLauf, a, a_round, s, rest, aOk, sOk, smOk, normOk, steigH, lichteH, tart });
   }
 
   // Beste Variante: normkonform + kleinstes |rest| + nächste zu 63cm
@@ -428,21 +435,19 @@ function berechne() {
     return;
   }
   if (best.normOk) {
-    statusArea.innerHTML = `<div class="status-banner ok"><span class="status-icon">✓</span><span>Normkonforme Variante gefunden: <strong>${best.n} Stufen</strong>, Steigung <strong>${best.a.toFixed(1)} mm</strong>, Auftritt <strong>${best.s.toFixed(1)} mm</strong> — entspricht ${norm.name}.</span></div>`;
+    statusArea.innerHTML = `<div class="status-banner ok"><span class="status-icon">✓</span><span>Normkonforme Variante gefunden: <strong>${best.n} Stufen gesamt</strong> (${best.nProLauf} je Lauf), Steigung <strong>${best.a.toFixed(1)} mm</strong>, Auftritt <strong>${best.s.toFixed(1)} mm</strong> — entspricht ${norm.name}.</span></div>`;
   } else {
-    statusArea.innerHTML = `<div class="status-banner warn"><span class="status-icon">⚠</span><span>Kein vollständig normkonformes Ergebnis innerhalb der Begrenzungen. Empfohlen: Maximale Stufenzahl erhöhen oder Geschosshöhe anpassen.</span></div>`;
+    statusArea.innerHTML = `<div class="status-banner warn"><span class="status-icon">⚠</span><span>Kein vollständig normkonformes Ergebnis innerhalb der Begrenzungen. Empfohlen: Maximale Stufenzahl je Lauf erhöhen oder Geschosshöhe anpassen.</span></div>`;
   }
 
   // Hauptwerte
-  const laufAnz = tart === 'gerade' ? 1 : tart === '2laeufe' ? 2 : 3;
-  const nProLauf = Math.ceil(best.n / laufAnz);
   const sm = 2 * best.a + best.s;
 
   document.getElementById('result-grid').innerHTML = `
     <div class="result-item primary">
       <div class="result-label">Stufenanzahl gesamt</div>
       <div class="result-value">${best.n}</div>
-      <div class="result-unit">${laufAnz > 1 ? `${nProLauf} je Lauf (${laufAnz}-läufig)` : 'einläufig'}</div>
+      <div class="result-unit">${laufAnz > 1 ? `${best.nProLauf} je Lauf · ${laufAnz}-läufig` : 'einläufig'}</div>
     </div>
     <div class="result-item">
       <div class="result-label">Steigung a</div>
@@ -466,8 +471,8 @@ function berechne() {
     </div>
     <div class="result-item">
       <div class="result-label">Lauflänge (proj.)</div>
-      <div class="result-value">${((best.n - 1) * best.s / 1000).toFixed(2)}</div>
-      <div class="result-unit">m  ·  (n−1) × s</div>
+      <div class="result-value">${((best.nProLauf - 1) * best.s / 1000).toFixed(2)}</div>
+      <div class="result-unit">m je Lauf · (n/Lauf−1) × s</div>
     </div>
   `;
 
@@ -496,6 +501,7 @@ function berechne() {
     if (isBest) tr.className = 'best';
     tr.innerHTML = `
       <td>${v.n}${isBest ? ' ★' : ''}</td>
+      <td>${v.nProLauf}</td>
       <td class="${v.aOk?'ok-cell':'err-cell'}">${v.a.toFixed(1)} mm</td>
       <td class="${v.sOk?'ok-cell':'err-cell'}">${v.s.toFixed(1)} mm</td>
       <td class="${(smv>=590&&smv<=650)?'ok-cell':'warn-cell'}">${smv.toFixed(1)} mm</td>
